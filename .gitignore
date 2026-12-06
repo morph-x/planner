@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Build (exe)
+build/
+dist/
+*.spec
+
+# Local database (the real one lives in %APPDATA%\Planner)
+*.db
+*.sqlite3
+
+# Secrets
+.env
+.env.*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
