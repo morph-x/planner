@@ -1,2 +1,6 @@
 customtkinter
 jdatetime
+google-genai>=3.8.0
+keyring
+arabic-reshaper; sys_platform == "linux"
+python-bidi; sys_platform == "linux"

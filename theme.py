@@ -9,15 +9,25 @@ _FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 
 
 def _load_bundled_fonts():
-    """فونت‌های همراه برنامه را فقط برای همین برنامه روی ویندوز ثبت می‌کند."""
-    if not sys.platform.startswith("win") or not os.path.isdir(_FONT_DIR):
+    """Register bundled fonts privately for this process on Windows and Linux."""
+    if not os.path.isdir(_FONT_DIR):
+        return
+    paths = [os.path.join(_FONT_DIR, name) for name in ("Vazirmatn-Regular.ttf", "Vazirmatn-Bold.ttf")]
+    paths = [p for p in paths if os.path.exists(p)]
+    if not paths:
         return
     try:
         import ctypes
-        for name in ("Vazirmatn-Regular.ttf", "Vazirmatn-Bold.ttf"):
-            path = os.path.join(_FONT_DIR, name)
-            if os.path.exists(path):
+        if sys.platform.startswith("win"):
+            for path in paths:
                 ctypes.windll.gdi32.AddFontResourceExW(path, 0x10, 0)   # FR_PRIVATE
+        elif sys.platform.startswith("linux"):
+            fc = ctypes.CDLL("libfontconfig.so.1")
+            fc.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+            fc.FcConfigAppFontAddFile.restype = ctypes.c_int
+            fc.FcInit()
+            for path in paths:
+                fc.FcConfigAppFontAddFile(None, os.fsencode(path))
     except Exception:
         pass
 
@@ -81,8 +91,68 @@ YELLOW_L = AMBER_L
 LINE_H2 = LINE_H
 
 
+def _detect_linux_dpi_scale():
+    """Return Linux Xft DPI scale relative to 96 DPI, or 1.0."""
+    if not sys.platform.startswith("linux"):
+        return 1.0
+    try:
+        import subprocess
+        out = subprocess.check_output(["xrdb", "-query"], text=True, stderr=subprocess.DEVNULL, timeout=1)
+        for line in out.splitlines():
+            if line.startswith("Xft.dpi:"):
+                dpi = float(line.split(":", 1)[1].strip())
+                if dpi > 96:
+                    return dpi / 96.0
+    except Exception:
+        pass
+    return 1.0
+
+
+def _apply_linux_dpi_scaling():
+    """Match CustomTkinter widget/window scaling to Xft.dpi on Linux without double-scaling fonts."""
+    scale = _detect_linux_dpi_scale()
+    if scale <= 1.01:
+        return
+    try:
+        import tkinter as tk
+        from customtkinter.windows.widgets.scaling import CTkScalingBaseClass
+
+        # Cap scale so the default 1280x800 window still fits on screen.
+        root = tk.Tk()
+        root.withdraw()
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.destroy()
+        scale = min(scale, sw / 1280.0, sh / 800.0)
+        if scale <= 1.01:
+            return
+
+        ctk.set_widget_scaling(scale)
+        ctk.set_window_scaling(scale)
+
+        # Xft already scales font sizes by Xft.dpi on Linux; keep CTk font scaling at 1.0.
+        if not getattr(CTkScalingBaseClass, "_planner_font_patched", False):
+            def _apply_font_scaling_no_double(self, font):
+                if type(font) is tuple:
+                    if len(font) == 1:
+                        return font
+                    if len(font) == 2:
+                        return font[0], -abs(round(font[1]))
+                    return font[0], -abs(round(font[1])), font[2:]
+                if isinstance(font, ctk.CTkFont):
+                    return font.create_scaled_tuple(1.0)
+                return font
+
+            CTkScalingBaseClass._apply_font_scaling = _apply_font_scaling_no_double
+            CTkScalingBaseClass._planner_font_patched = True
+    except Exception:
+        pass
+
+
 def apply_theme():
     """رنگ و گردی پیش‌فرض ویجت‌ها را به تم ماکت تغییر می‌دهد."""
+    import rtl
+    _apply_linux_dpi_scaling()
+    rtl.install()
     t = ctk.ThemeManager.theme
 
     def put(widget, **kw):

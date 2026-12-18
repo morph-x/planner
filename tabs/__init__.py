@@ -5,5 +5,6 @@ from .schedule import ScheduleTab
 from .study import StudyTab
 from .diet import DietTab
 from .stats_tab import StatsTab
+from .planner_tab import AIPlannerTab
 
-TAB_CLASSES = [TodayTab, TasksTab, ScheduleTab, StudyTab, DietTab, StatsTab]
+TAB_CLASSES = [TodayTab, TasksTab, ScheduleTab, StudyTab, DietTab, StatsTab, AIPlannerTab]

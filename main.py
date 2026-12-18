@@ -8,9 +8,12 @@ from theme import (ACCENT, ACCENT_D, ACCENT_L, BG, FAMILY, FONT, FONT_S, LINE, M
                    apply_theme, font)
 from utils import parse_date
 
-NAV_ICONS = ["today", "tasks", "calendar", "study", "diet", "review"]
+NAV_ICONS = ["today", "tasks", "calendar", "study", "diet", "review", "ai"]
 NAV_NORMAL = ("#3E5A50", "#B7CCC2")
 NAV_ACTIVE = ("#1D5C4A", "#8FD6BF")
+SIDEBAR_MIN = 150
+SIDEBAR_MAX = 420
+SIDEBAR_DEFAULT = 210
 
 
 class Pages:
@@ -50,11 +53,24 @@ class App(ctk.CTk):
 
         names = [c.NAME for c in TAB_CLASSES]
 
-        # ----- نوار کناری (سمت راست) -----
-        side = ctk.CTkFrame(self, width=210, corner_radius=0, fg_color=SURFACE)
-        side.pack(side="right", fill="y")
-        side.pack_propagate(False)
-        ctk.CTkFrame(self, width=1, corner_radius=0, fg_color=LINE).pack(side="right", fill="y")
+        # Right sidebar (resizable via the left-edge divider handle)
+        try:
+            side_w = int(float(db.get_setting("sidebar_width", str(SIDEBAR_DEFAULT))))
+        except (TypeError, ValueError):
+            side_w = SIDEBAR_DEFAULT
+        self._side_width = max(SIDEBAR_MIN, min(SIDEBAR_MAX, side_w))
+        self.side = ctk.CTkFrame(self, width=self._side_width, corner_radius=0, fg_color=SURFACE)
+        self.side.pack(side="right", fill="y")
+        self.side.pack_propagate(False)
+        side = self.side
+
+        # Draggable resize handle with a thin centered divider line
+        handle = ctk.CTkFrame(self, width=6, corner_radius=0, fg_color="transparent", cursor="sb_h_double_arrow")
+        handle.pack(side="right", fill="y")
+        handle.pack_propagate(False)
+        divider = ctk.CTkFrame(handle, width=1, corner_radius=0, fg_color=LINE, cursor="sb_h_double_arrow")
+        divider.pack(fill="y", expand=False, padx=(2, 3))
+        self._setup_sidebar_resize(handle, divider)
         ctk.CTkLabel(side, text="پلنر من", font=font(19, True), text_color=ACCENT, anchor="e"
                      ).pack(fill="x", padx=22, pady=(24, 14))
         self.nav = {}
@@ -151,6 +167,48 @@ class App(ctk.CTk):
         db.set_setting("theme", mode)
         for page in self.pages:
             page.on_theme_change()
+
+    def _setup_sidebar_resize(self, handle, divider):
+        """Bind pointer events so dragging the divider resizes the right sidebar."""
+        drag = {"start_x": 0, "start_w": self._side_width, "active": False}
+
+        def on_enter(_e):
+            divider.configure(fg_color=ACCENT, width=2)
+
+        def on_leave(_e):
+            if not drag["active"]:
+                divider.configure(fg_color=LINE, width=1)
+
+        def on_press(e):
+            drag["start_x"] = e.x_root
+            drag["start_w"] = self._side_width
+            drag["active"] = True
+            divider.configure(fg_color=ACCENT, width=2)
+
+        def on_motion(e):
+            if not drag["active"]:
+                return
+            scale = self.side._get_widget_scaling() or 1.0
+            # Sidebar sits on the right, so dragging left grows it.
+            dx = (drag["start_x"] - e.x_root) / scale
+            new_w = int(round(max(SIDEBAR_MIN, min(SIDEBAR_MAX, drag["start_w"] + dx))))
+            if new_w != self._side_width:
+                self._side_width = new_w
+                self.side.configure(width=new_w)
+
+        def on_release(_e):
+            if not drag["active"]:
+                return
+            drag["active"] = False
+            divider.configure(fg_color=LINE, width=1)
+            db.set_setting("sidebar_width", self._side_width)
+
+        for w in (handle, divider):
+            w.bind("<Enter>", on_enter)
+            w.bind("<Leave>", on_leave)
+            w.bind("<ButtonPress-1>", on_press)
+            w.bind("<B1-Motion>", on_motion)
+            w.bind("<ButtonRelease-1>", on_release)
 
     def on_close(self):
         """بستن برنامه: جلسه در حال اجرا و یادداشتِ ذخیره‌نشده از بین نمی‌رود."""

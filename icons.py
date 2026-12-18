@@ -67,6 +67,9 @@ def draw_icon(name, color):
         _line(d, [(5, 4), (19, 4), (19, 20), (5, 20), (5, 4)], color)
         _line(d, [(9, 9), (15, 9)], color)
         _line(d, [(9, 13), (15, 13)], color)
+    elif name == "ai":
+        # Four-point sparkle icon
+        _line(d, [(12, 3), (14, 10), (21, 12), (14, 14), (12, 21), (10, 14), (3, 12), (10, 10), (12, 3)], color)
     return im.resize((72, 72), Image.LANCZOS)
 
 
